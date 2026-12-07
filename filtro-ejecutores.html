@@ -449,6 +449,16 @@
 .chips{display:flex;flex-wrap:wrap;gap:6px;}
 .chip{font-size:12px;font-weight:600;background:var(--orange-soft);color:var(--orange);padding:4px 10px;border-radius:20px;}
 .detail-empty{color:var(--grey-light);font-size:13px;}
+/* Acciones de la card: "Ver detalle" arriba, Editar/Eliminar debajo */
+.card-actions{flex-direction:column;gap:8px;}
+.card-actions-row{display:flex;gap:8px;}
+.card-actions .btn-view{
+  width:100%;display:flex;align-items:center;justify-content:center;gap:6px;
+  background:#E35F2B;border:1px solid #E35F2B;color:#fff;
+  padding:8px 12px;font-size:13px;font-weight:700;
+}
+.card-actions .btn-view:hover{background:#F0812F;border-color:#F0812F;color:#fff;}
+.card-actions .btn-view svg{flex:none;}
   @media (max-width:860px){
     .layout{flex-direction:column;}
     .filters{width:100%;position:static;max-height:none;}
@@ -803,9 +813,11 @@ function renderGrid(){
         ${contactButton('Email', emailHref)}
       </div>
       <div class="card-actions">
-        <button onclick="openView('${m.ID}')">Ver detalle</button>
-        <button onclick="requestEdit('${m.ID}')">Editar</button>
-        <button onclick="requestDelete('${m.ID}')">Eliminar</button>
+        <button class="btn-view" onclick="openView('${m.ID}')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>Ver detalle</button>
+        <div class="card-actions-row">
+          <button onclick="requestEdit('${m.ID}')">Editar</button>
+          <button onclick="requestDelete('${m.ID}')">Eliminar</button>
+        </div>
       </div>
     </div>
   `;
