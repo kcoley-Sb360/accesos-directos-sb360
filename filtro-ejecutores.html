@@ -438,6 +438,17 @@
   .toast.show{display:block;}
   ::-webkit-scrollbar{width:8px;}
   ::-webkit-scrollbar-thumb{background:#D8D6D2;border-radius:4px;}
+.view-modal{max-width:620px;}
+.view-head{display:flex;gap:16px;align-items:center;padding-bottom:16px;border-bottom:1px solid var(--border);margin-bottom:16px;}
+.avatar.big{width:72px;height:72px;font-size:24px;}
+.view-modal h2{margin:0 0 4px;}
+.view-modal .rol{color:var(--orange);font-size:12.5px;font-weight:700;}
+.detail-block{margin-bottom:14px;}
+.detail-block h4{margin:0 0 6px;font-size:11.5px;color:var(--grey);text-transform:uppercase;letter-spacing:.05em;font-weight:700;}
+.detail-block p{margin:0;font-size:13.5px;line-height:1.5;white-space:pre-wrap;}
+.chips{display:flex;flex-wrap:wrap;gap:6px;}
+.chip{font-size:12px;font-weight:600;background:var(--orange-soft);color:var(--orange);padding:4px 10px;border-radius:20px;}
+.detail-empty{color:var(--grey-light);font-size:13px;}
   @media (max-width:860px){
     .layout{flex-direction:column;}
     .filters{width:100%;position:static;max-height:none;}
@@ -579,13 +590,30 @@
   <div class="modal auth-modal">
     <h2 id="authTitle">Confirmar acción</h2>
     <div class="field">
-      <label id="authMessage">Ingresa la palabra clave para continuar.</label>
+      <label id="authMessage">Ingresa tu palabra clave para continuar.</label>
       <input type="text" id="authInput" autocomplete="off">
       <span class="error-msg" id="authError"></span>
     </div>
     <div class="modal-actions">
       <button class="btn secondary" id="btnAuthCancel">Cancelar</button>
       <button class="btn" id="btnAuthConfirm">Confirmar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: detalle de ejecutor (solo lectura) -->
+<div class="overlay" id="viewOverlay">
+  <div class="modal view-modal">
+    <div class="view-head">
+      <div class="avatar big" id="viewAvatar"></div>
+      <div>
+        <h2 id="viewName"></h2>
+        <div class="rol" id="viewRol"></div>
+      </div>
+    </div>
+    <div id="viewBody"></div>
+    <div class="modal-actions">
+      <button class="btn secondary" id="btnViewClose">Cerrar</button>
     </div>
   </div>
 </div>
@@ -775,6 +803,7 @@ function renderGrid(){
         ${contactButton('Email', emailHref)}
       </div>
       <div class="card-actions">
+        <button onclick="openView('${m.ID}')">Ver detalle</button>
         <button onclick="requestEdit('${m.ID}')">Editar</button>
         <button onclick="requestDelete('${m.ID}')">Eliminar</button>
       </div>
@@ -783,34 +812,34 @@ function renderGrid(){
   }).join('');
 }
 
-/* ===== Modal de autorización (palabra clave para editar/eliminar) ===== */
-let authAction = null; // { type: 'edit' | 'delete', id }
+/* ===== Modal de autorización (palabra clave para agregar / editar / eliminar) ===== */
+let authAction = null; // { type: 'add' | 'edit' | 'delete', id }
+
+const AUTH_TEXTS = {
+  add:    { title:'Confirmar alta',        msg:'Ingresa tu palabra clave para agregar un ejecutor.', inputType:'password' },
+  edit:   { title:'Confirmar edición',      msg:'Ingresa tu palabra clave para editar este ejecutor.', inputType:'password' },
+  delete: { title:'Confirmar eliminación',  msg:'Esta acción no se puede deshacer. Escribe la palabra clave correspondiente a la acción para continuar.', inputType:'text' }
+};
 
 function normalizeKeyword(str){
   return (str||'').trim().toLowerCase();
 }
 
-function requestEdit(id){
-  openAuthModal('edit', id);
-}
-function requestDelete(id){
-  openAuthModal('delete', id);
-}
-
-function openAuthModal(type, id){
+function openAuthModal(type, id = null){
   authAction = { type, id };
-  const isDelete = type === 'delete';
+  const cfg = AUTH_TEXTS[type];
   const input = document.getElementById('authInput');
-  document.getElementById('authTitle').textContent = isDelete ? 'Confirmar eliminación' : 'Confirmar edición';
-  document.getElementById('authMessage').textContent = isDelete
-    ? 'Esta acción no se puede deshacer. Escribe la palabra clave correspondiente a la acción para continuar.'
-    : 'Ingresa tu palabra clave para editar este caso.';
-  input.type = isDelete ? 'text' : 'password';
+  document.getElementById('authTitle').textContent = cfg.title;
+  document.getElementById('authMessage').textContent = cfg.msg;
+  input.type = cfg.inputType;
   input.value = '';
   document.getElementById('authError').textContent = '';
   document.getElementById('authOverlay').classList.add('show');
   setTimeout(() => input.focus(), 0);
 }
+
+function requestEdit(id){ openAuthModal('edit', id); }
+function requestDelete(id){ openAuthModal('delete', id); }
 
 function closeAuthModal(){
   document.getElementById('authOverlay').classList.remove('show');
@@ -821,22 +850,74 @@ function confirmAuth(){
   if(!authAction) return;
   const { type, id } = authAction;
   const value = normalizeKeyword(document.getElementById('authInput').value);
+  const errorEl = document.getElementById('authError');
 
   if(type === 'delete'){
     if(value !== DELETE_KEYWORD){
-      document.getElementById('authError').textContent = 'Palabra incorrecta. Escribe "eliminar" para continuar.';
+      errorEl.textContent = 'Palabra incorrecta. Escribe "eliminar" para continuar.';
       return;
     }
     closeAuthModal();
     performDelete(id);
-  } else {
-    if(!EDIT_KEYWORDS.includes(value)){
-      document.getElementById('authError').textContent = 'Palabra clave no reconocida.';
-      return;
-    }
-    closeAuthModal();
-    openEdit(id);
+    return;
   }
+
+  // Agregar y editar comparten la misma lista de palabras clave
+  if(!EDIT_KEYWORDS.includes(value)){
+    errorEl.textContent = 'Palabra clave no reconocida.';
+    return;
+  }
+  closeAuthModal();
+  if(type === 'add') openAdd();
+  else openEdit(id);
+}
+
+/* ===== Vista de detalle (solo lectura) ===== */
+function esc(str){
+  return String(str ?? '').replace(/[&<>"']/g, c => ({
+    '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
+  }[c]));
+}
+
+function openView(id){
+  const m = STATE.ejecutores.find(x => x.ID === id);
+  if(!m) return;
+
+  const list = arr => (arr && arr.length)
+    ? `<div class="chips">${arr.map(v => `<span class="chip">${esc(v)}</span>`).join('')}</div>`
+    : '<span class="detail-empty">Sin especificar</span>';
+  const text = v => v ? `<p>${esc(v)}</p>` : '<span class="detail-empty">Sin especificar</span>';
+  const block = (title, html) => `<div class="detail-block"><h4>${title}</h4>${html}</div>`;
+
+  const whatsappHref = m.WhatsApp ? `https://wa.me/${m.WhatsApp.replace(/[^\d]/g,'')}` : '';
+  const emailHref = m.Email ? `mailto:${esc(m.Email)}` : '';
+
+  const avatar = document.getElementById('viewAvatar');
+  avatar.innerHTML = m.Foto ? `<img src="${esc(m.Foto)}">` : esc((m.Nombre||'?').charAt(0));
+  document.getElementById('viewName').textContent = m.Nombre || '';
+  document.getElementById('viewRol').textContent = (m.Rol||[]).join(' · ');
+
+  document.getElementById('viewBody').innerHTML = [
+    block('Contacto', `<div class="contact-row">
+      ${contactButton('LinkedIn', esc(m.LinkedIn))}
+      ${contactButton('WhatsApp', whatsappHref)}
+      ${contactButton('Email', emailHref)}
+    </div>`),
+    block('País de residencia', text(m.PaisResidencia)),
+    block('Nacionalidad', text(m.Nacionalidad)),
+    block('Idiomas', list(m.Idiomas)),
+    block('Expertís', list(m.Expertis)),
+    block('Industria', list(m.Industria)),
+    block('Perfil objetivo', list(m.PerfilObjetivo)),
+    block('Dimensión de empresa', list(m.DimensionEmpresa)),
+    block('Bio', text(m.Bio))
+  ].join('');
+
+  document.getElementById('viewOverlay').classList.add('show');
+}
+
+function closeView(){
+  document.getElementById('viewOverlay').classList.remove('show');
 }
 
 /* ===== Modal / CRUD ===== */
@@ -949,7 +1030,11 @@ async function performDelete(id){
 }
 
 /* ===== Eventos ===== */
-document.getElementById('btnAdd').addEventListener('click', openAdd);
+document.getElementById('btnAdd').addEventListener('click', ()=>openAuthModal('add'));
+document.getElementById('btnViewClose').addEventListener('click', closeView);
+document.getElementById('viewOverlay').addEventListener('click', e=>{
+  if(e.target.id==='viewOverlay') closeView();
+});
 document.getElementById('btnCancel').addEventListener('click', closeModal);
 document.getElementById('btnSave').addEventListener('click', saveMentor);
 document.getElementById('overlay').addEventListener('click', e=>{
